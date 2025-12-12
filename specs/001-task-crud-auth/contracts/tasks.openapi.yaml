@@ -1,0 +1,620 @@
+openapi: 3.0.3
+info:
+  title: Task Manager - Tasks API
+  description: |
+    Task CRUD operations with user data isolation.
+
+    **Security Model**:
+    - ALL endpoints require JWT authentication
+    - ALL queries filter by authenticated user's user_id
+    - User can ONLY access their own tasks
+    - Unauthorized access returns 404 (not 403) to prevent information leakage
+
+    **Authorization Rules**:
+    - user_id in URL path MUST match authenticated user's ID
+    - Attempting to access another user's tasks returns 404
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: api@taskmanager.example.com
+
+servers:
+  - url: http://localhost:8000
+    description: Local development server
+  - url: https://api.taskmanager.example.com
+    description: Production server (Neon backend)
+
+tags:
+  - name: Tasks
+    description: Task CRUD operations (Create, Read, Update, Delete)
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/{user_id}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/UserIdPathParam'
+
+    get:
+      tags:
+        - Tasks
+      summary: List all tasks for authenticated user
+      description: |
+        Retrieves all tasks belonging to the authenticated user.
+
+        **Authorization**:
+        - user_id in path MUST match authenticated user's ID
+        - Returns 404 if user_id mismatch (not 403)
+
+        **Sorting**:
+        - Default: creation date descending (newest first)
+
+        **Filtering**:
+        - Optional: Filter by completion status via query parameter
+      operationId: listTasks
+      parameters:
+        - name: completed
+          in: query
+          required: false
+          description: Filter tasks by completion status
+          schema:
+            type: boolean
+          examples:
+            completedOnly:
+              summary: Show only completed tasks
+              value: true
+            incompleteOnly:
+              summary: Show only incomplete tasks
+              value: false
+      responses:
+        '200':
+          description: List of tasks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskListResponse'
+              examples:
+                withTasks:
+                  summary: User has tasks
+                  value:
+                    tasks:
+                      - id: 1
+                        user_id: 550e8400-e29b-41d4-a716-446655440000
+                        title: Complete project documentation
+                        description: Write comprehensive API docs
+                        completed: false
+                        created_at: 2025-12-12T10:00:00Z
+                        updated_at: 2025-12-12T10:00:00Z
+                      - id: 2
+                        user_id: 550e8400-e29b-41d4-a716-446655440000
+                        title: Review pull requests
+                        description: null
+                        completed: true
+                        created_at: 2025-12-11T09:00:00Z
+                        updated_at: 2025-12-12T14:00:00Z
+                emptyList:
+                  summary: User has no tasks
+                  value:
+                    tasks: []
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+    post:
+      tags:
+        - Tasks
+      summary: Create a new task
+      description: |
+        Creates a new task for the authenticated user.
+
+        **Authorization**:
+        - user_id in path MUST match authenticated user's ID
+        - Task automatically associated with authenticated user
+
+        **Validation**:
+        - Title: Required, 1-200 characters
+        - Description: Optional, max 1000 characters
+        - Completed: Defaults to false
+      operationId: createTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreateRequest'
+            examples:
+              withDescription:
+                summary: Task with description
+                value:
+                  title: Implement authentication
+                  description: Add JWT-based authentication with Better Auth
+              withoutDescription:
+                summary: Task without description
+                value:
+                  title: Fix bug in login form
+      responses:
+        '201':
+          description: Task created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+              examples:
+                success:
+                  summary: Successful task creation
+                  value:
+                    id: 3
+                    user_id: 550e8400-e29b-41d4-a716-446655440000
+                    title: Implement authentication
+                    description: Add JWT-based authentication with Better Auth
+                    completed: false
+                    created_at: 2025-12-12T15:30:00Z
+                    updated_at: 2025-12-12T15:30:00Z
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntityError'
+
+  /api/{user_id}/tasks/{task_id}:
+    parameters:
+      - $ref: '#/components/parameters/UserIdPathParam'
+      - $ref: '#/components/parameters/TaskIdPathParam'
+
+    get:
+      tags:
+        - Tasks
+      summary: Get a single task by ID
+      description: |
+        Retrieves a specific task by ID.
+
+        **Authorization**:
+        - user_id in path MUST match authenticated user's ID
+        - task_id MUST belong to authenticated user
+        - Returns 404 if either condition fails (not 403)
+      operationId: getTask
+      responses:
+        '200':
+          description: Task details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+              examples:
+                success:
+                  summary: Task found
+                  value:
+                    id: 1
+                    user_id: 550e8400-e29b-41d4-a716-446655440000
+                    title: Complete project documentation
+                    description: Write comprehensive API docs
+                    completed: false
+                    created_at: 2025-12-12T10:00:00Z
+                    updated_at: 2025-12-12T10:00:00Z
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+    put:
+      tags:
+        - Tasks
+      summary: Update a task (full replacement)
+      description: |
+        Replaces all fields of a task (full update).
+
+        **Authorization**:
+        - user_id in path MUST match authenticated user's ID
+        - task_id MUST belong to authenticated user
+
+        **Behavior**:
+        - All fields replaced (title, description, completed)
+        - updated_at timestamp automatically updated
+      operationId: updateTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskUpdateRequest'
+            examples:
+              fullUpdate:
+                summary: Update all fields
+                value:
+                  title: Complete project documentation (updated)
+                  description: Write comprehensive API docs with examples
+                  completed: true
+      responses:
+        '200':
+          description: Task updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+              examples:
+                success:
+                  summary: Successful update
+                  value:
+                    id: 1
+                    user_id: 550e8400-e29b-41d4-a716-446655440000
+                    title: Complete project documentation (updated)
+                    description: Write comprehensive API docs with examples
+                    completed: true
+                    created_at: 2025-12-12T10:00:00Z
+                    updated_at: 2025-12-12T16:00:00Z
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntityError'
+
+    patch:
+      tags:
+        - Tasks
+      summary: Partially update a task
+      description: |
+        Updates specific fields of a task (partial update).
+
+        **Authorization**:
+        - user_id in path MUST match authenticated user's ID
+        - task_id MUST belong to authenticated user
+
+        **Behavior**:
+        - Only provided fields are updated
+        - Omitted fields remain unchanged
+        - updated_at timestamp automatically updated
+
+        **Common Use Case**: Toggle completion status
+      operationId: patchTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskPatchRequest'
+            examples:
+              toggleCompletion:
+                summary: Mark task as complete
+                value:
+                  completed: true
+              updateTitle:
+                summary: Update title only
+                value:
+                  title: New title for task
+              updateMultiple:
+                summary: Update title and description
+                value:
+                  title: Updated title
+                  description: Updated description
+      responses:
+        '200':
+          description: Task updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+              examples:
+                success:
+                  summary: Successful partial update
+                  value:
+                    id: 1
+                    user_id: 550e8400-e29b-41d4-a716-446655440000
+                    title: Complete project documentation
+                    description: Write comprehensive API docs
+                    completed: true
+                    created_at: 2025-12-12T10:00:00Z
+                    updated_at: 2025-12-12T16:30:00Z
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntityError'
+
+    delete:
+      tags:
+        - Tasks
+      summary: Delete a task
+      description: |
+        Permanently deletes a task from the database.
+
+        **Authorization**:
+        - user_id in path MUST match authenticated user's ID
+        - task_id MUST belong to authenticated user
+
+        **Behavior**:
+        - Task removed from database (hard delete)
+        - Irreversible operation
+        - Frontend should confirm before deletion
+      operationId: deleteTask
+      responses:
+        '204':
+          description: Task deleted successfully (no content)
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+components:
+  parameters:
+    UserIdPathParam:
+      name: user_id
+      in: path
+      required: true
+      description: User ID (MUST match authenticated user's ID)
+      schema:
+        type: string
+        format: uuid
+      example: 550e8400-e29b-41d4-a716-446655440000
+
+    TaskIdPathParam:
+      name: task_id
+      in: path
+      required: true
+      description: Task ID
+      schema:
+        type: integer
+        minimum: 1
+      example: 1
+
+  schemas:
+    TaskCreateRequest:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Task title (required, 1-200 characters)
+          example: Implement authentication
+        description:
+          type: string
+          maxLength: 1000
+          nullable: true
+          description: Optional task description (max 1000 characters)
+          example: Add JWT-based authentication with Better Auth
+
+    TaskUpdateRequest:
+      type: object
+      required:
+        - title
+        - completed
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Task title (required, 1-200 characters)
+          example: Complete project documentation (updated)
+        description:
+          type: string
+          maxLength: 1000
+          nullable: true
+          description: Optional task description (max 1000 characters)
+          example: Write comprehensive API docs with examples
+        completed:
+          type: boolean
+          description: Completion status
+          example: true
+
+    TaskPatchRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Task title (1-200 characters)
+          example: Updated title
+        description:
+          type: string
+          maxLength: 1000
+          nullable: true
+          description: Task description (max 1000 characters)
+          example: Updated description
+        completed:
+          type: boolean
+          description: Completion status
+          example: true
+      minProperties: 1
+      description: At least one field must be provided
+
+    TaskResponse:
+      type: object
+      required:
+        - id
+        - user_id
+        - title
+        - completed
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          description: Unique task identifier (auto-increment)
+          example: 1
+        user_id:
+          type: string
+          format: uuid
+          description: Owner user ID (foreign key to users.id)
+          example: 550e8400-e29b-41d4-a716-446655440000
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Task title
+          example: Complete project documentation
+        description:
+          type: string
+          maxLength: 1000
+          nullable: true
+          description: Task description (optional)
+          example: Write comprehensive API docs
+        completed:
+          type: boolean
+          description: Completion status (true = complete, false = incomplete)
+          example: false
+        created_at:
+          type: string
+          format: date-time
+          description: Task creation timestamp (UTC, ISO 8601)
+          example: 2025-12-12T10:00:00Z
+        updated_at:
+          type: string
+          format: date-time
+          description: Last update timestamp (UTC, ISO 8601, auto-updated)
+          example: 2025-12-12T10:00:00Z
+
+    TaskListResponse:
+      type: object
+      required:
+        - tasks
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskResponse'
+          description: List of tasks (empty array if no tasks)
+
+    ErrorResponse:
+      type: object
+      required:
+        - detail
+      properties:
+        detail:
+          type: string
+          description: Human-readable error message
+          example: Resource not found
+
+    ValidationErrorDetail:
+      type: object
+      required:
+        - detail
+      properties:
+        detail:
+          type: array
+          items:
+            type: object
+            properties:
+              loc:
+                type: array
+                items:
+                  oneOf:
+                    - type: string
+                    - type: integer
+                description: Location of validation error (e.g., ["body", "title"])
+              msg:
+                type: string
+                description: Error message
+              type:
+                type: string
+                description: Error type
+          example:
+            - loc: [body, title]
+              msg: field required
+              type: value_error.missing
+            - loc: [body, title]
+              msg: ensure this value has at most 200 characters
+              type: value_error.any_str.max_length
+
+  responses:
+    UnauthorizedError:
+      description: Missing or invalid JWT token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            missingToken:
+              summary: No token provided
+              value:
+                detail: Not authenticated
+            invalidToken:
+              summary: Invalid or expired token
+              value:
+                detail: Could not validate credentials
+
+    NotFoundError:
+      description: |
+        Resource not found.
+
+        **Security Note**: Returns 404 (not 403) even for authorization failures
+        to prevent information leakage (attacker cannot enumerate task IDs).
+
+        **Possible Causes**:
+        - Task ID does not exist
+        - Task belongs to another user (authorization failure)
+        - user_id in path does not match authenticated user
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            notFound:
+              summary: Resource not found
+              value:
+                detail: Resource not found
+
+    ValidationError:
+      description: Request validation error (business logic)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            titleTooLong:
+              summary: Title exceeds maximum length
+              value:
+                detail: Title must be at most 200 characters
+            titleEmpty:
+              summary: Title is empty
+              value:
+                detail: Title must be at least 1 character
+
+    UnprocessableEntityError:
+      description: Request validation error (malformed body)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationErrorDetail'
+          examples:
+            missingField:
+              summary: Required field missing
+              value:
+                detail:
+                  - loc: [body, title]
+                    msg: field required
+                    type: value_error.missing
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT token obtained from /api/auth/login.
+
+        **Token Format**:
+        - Algorithm: HS256 (HMAC SHA-256)
+        - Expiration: 7 days
+        - Claims: sub (user_id), exp (expiration)
+
+        **Usage**:
+        Include token in Authorization header:
+        `Authorization: Bearer <token>`
+
+        **Validation**:
+        Backend validates using BETTER_AUTH_SECRET shared secret and extracts user_id.
