@@ -1,0 +1,70 @@
+# Environment Variables (NEVER COMMIT!)
+.env
+.env.local
+.env*.local
+*.env
+!.env.*.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Coverage
+.coverage
+htmlcov/
+coverage/
+
+# Build outputs
+dist/
+build/
+*.egg-info/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Secrets (extra safety)
+secrets.yaml
+credentials.json
+*.pem
+*.key
+
+# Claude Code
+.claude/
+!.claude/.gitkeep
+
+# Spec Kit (optional - you may want to track these)
+# .specify/
